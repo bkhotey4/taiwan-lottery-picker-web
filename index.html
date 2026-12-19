@@ -3258,6 +3258,37 @@ async function fetchGame(id){
       add2:Number(a2&&a2.prize)||0,last2:Number(a2&&a2.lastPrize)||0,winners2:Number(a2&&a2.winnerCount)||0}});
   return{...draws[0],jackpot:jackpotOf(raw),recent:draws,evd};
 }
+// 台彩 API 擋的網路（國外、部分行動網路、VPN，GitHub 也被擋）抓不到開獎時，改讀網站上的 results.json：
+// 本機每晚開獎排程（fetch-results.mjs）抓到的最近 30 期，由 publish-web.sh --ai 推上來
+const RESULTS_URL=location.protocol==='file:'?'https://bkhotey4.github.io/taiwan-lottery-picker-web/results.json':'results.json';
+let backupResults=null;
+async function loadBackup(){
+  try{const j=await fetch(RESULTS_URL,{cache:'no-cache'}).then(r=>r.ok?r.json():null);if(j&&typeof j==='object')backupResults=j}catch(e){}
+  return backupResults;
+}
+function fromBackup(id){ // results.json 的一個彩種 → 和 fetchGame 一樣的格式
+  const doc=backupResults&&backupResults[id]; if(!doc||typeof doc!=='object')return null;
+  const src=Array.isArray(doc.recent)&&doc.recent.length?doc.recent:[doc];
+  const jkOf=d=>{const j=d&&d.jackpot;return j&&typeof j==='object'?{winners:Number(j.winners)||0,perPrize:Number(j.perPrize)||0,carry:Number(j.carry)||0}:null};
+  const draws=src.map(cleanDraw).filter(Boolean).slice(0,30); if(!draws.length)return null;
+  const evd=draws.map(d=>{const r=src.find(x=>String(x.period).replace(/\D/g,'')===d.period)||{}, j=r.jackpot||{}, s2=r.second||{};
+    return{sell:Number(r.sell)||0,add:Number(j.add)||0,winners:Number(j.winners)||0,carry:Number(j.carry)||0,prizes:d.prizes,
+      add2:Number(s2.add)||0,last2:Number(s2.last)||0,winners2:Number(s2.winners)||0}});
+  // 台彩官方的頭獎預估、下期開獎日也抓不到時，用排程存下的
+  const o=doc.official; if(o&&typeof o==='object'&&!official[id]){const x={};
+    if(Number(o.jackpot)>0)x.jackpot=Number(o.jackpot);
+    if(/^\d{4}-\d{2}-\d{2}$/.test(String(o.nextDate)))x.nextDate=String(o.nextDate);
+    if(o.nextTerm)x.nextTerm=String(o.nextTerm).replace(/\D/g,'');
+    if(Object.keys(x).length)official[id]=x}
+  return{...draws[0],jackpot:jkOf(src[0]),recent:draws,evd,backup:true};
+}
+// 先向台彩抓；抓不到的彩種用 results.json 補（比現有的舊就不換）
+async function loadLatest(){
+  const ids=Object.keys(TL_SRC), [res]=await Promise.all([Promise.allSettled(ids.map(fetchGame)),loadOfficial()]), out={};
+  res.forEach((r,i)=>{if(r.status==='fulfilled'&&r.value)out[ids[i]]=r.value});
+  if(ids.some(id=>!out[id])&&await loadBackup())for(const id of ids)if(!out[id]){const b=fromBackup(id);if(b&&(!latest[id]||Number(b.period)>=Number(latest[id].period)))out[id]=b}
+  return out;
+}
 // 歷年資料（history.json）是打包時的版本，太舊時把中間缺的月份直接向台灣彩券補抓，預測實驗室與對獎就不會缺期
 async function fillHistoryGap(){
   if(!stats||!stats.games)return;
@@ -3302,8 +3333,7 @@ async function standalone(){
   // AI 事先存好的預測：每晚排程推到公開網頁的 ai.json；App 內建檔案沒有，直接讀網站上的
   const AI_URL=location.protocol==='file:'?'https://bkhotey4.github.io/taiwan-lottery-picker-web/ai.json':'ai.json';
   fetch(AI_URL,{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&typeof j==='object'){for(const id of ['lotto','power','d539','s3','s4'])if(j[id]&&typeof j[id]==='object')aiData[id]=j[id];renderAI();renderEV();scheduleToday()}}).catch(()=>{});
-  const ids=Object.keys(TL_SRC), [res]=await Promise.all([Promise.allSettled(ids.map(fetchGame)),loadOfficial()]);
-  res.forEach((r,i)=>{if(r.status==='fulfilled'&&r.value)latest[ids[i]]=r.value});
+  Object.assign(latest,await loadLatest());
   latestFailed=!Object.keys(latest).length;
   liveAt=Date.now();
   renderLatest(); renderPicks(); renderLab(); if(target==='stat'&&histData[cur])run(false,false); scheduleToday(); renderNextDraw(); renderResearch(); renderChance(); renderLife(); renderSignal();
@@ -3315,8 +3345,8 @@ async function refreshLive(force){
   if(liveBusy||(!force&&Date.now()-liveAt<4*60e3))return;
   liveBusy=true;
   try{
-    const ids=Object.keys(TL_SRC), [res]=await Promise.all([Promise.allSettled(ids.map(fetchGame)),loadOfficial()]); let changed=true;
-    res.forEach((r,i)=>{if(r.status==='fulfilled'&&r.value){const o=latest[ids[i]];if(!o||o.period!==r.value.period)changed=true;latest[ids[i]]=r.value}});
+    let changed=true;
+    for(const [id,v] of Object.entries(await loadLatest())){const o=latest[id];if(!o||o.period!==v.period)changed=true;latest[id]=v}
     const AI_URL=location.protocol==='file:'?'https://bkhotey4.github.io/taiwan-lottery-picker-web/ai.json':'ai.json';
     try{const j=await fetch(AI_URL,{cache:'no-cache'}).then(r=>r.ok?r.json():null);if(j&&typeof j==='object')for(const id of ['lotto','power','d539','s3','s4'])if(j[id]&&typeof j[id]==='object'){if(!aiData[id]||aiData[id].updatedAt!==j[id].updatedAt)changed=true;aiData[id]=j[id]}}catch(e){}
     liveAt=Date.now(); latestFailed=!Object.keys(latest).length;
