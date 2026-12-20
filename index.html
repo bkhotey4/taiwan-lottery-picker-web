@@ -457,6 +457,34 @@ body.can-save .save{display:inline-block}
 .tiers th{color:var(--muted);font-weight:500}
 .tiers td:first-child,.tiers th:first-child{white-space:nowrap}
 .tiers td:last-child,.tiers th:last-child{text-align:right;font-family:var(--f-num);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 虛擬投注。各組成本與損益分開，金額欄支援窄螢幕。 */
+#paperBox{gap:10px}
+#paperStatus{margin:0;font-size:12px;color:var(--muted)}
+.paper-group{margin:4px 0 0;font-size:14px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.paper-group small,.paper-row small{font-size:12px;color:var(--muted);font-weight:400}
+.paper-row{border-top:1px solid var(--line);padding:12px 0}
+.paper-row:first-child{border:0}
+.paper-title{display:flex;gap:6px;align-items:baseline;justify-content:space-between;flex-wrap:wrap;font-size:14px}
+.paper-title small{margin-left:7px}
+.paper-title strong{font-size:14px;font-variant-numeric:tabular-nums}
+.paper-gain{color:var(--pick)}
+.paper-loss{color:var(--accent)}
+.paper-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 0}
+.paper-stats dt{font-size:12px;color:var(--muted)}
+.paper-stats dd{margin:2px 0 0;font:700 14px var(--f-num);overflow-wrap:anywhere}
+.paper-stats>div:not(:first-child){text-align:right}
+.paper-row details{margin-top:7px;font-size:12px;color:var(--muted)}
+.paper-row summary{cursor:pointer;line-height:1.8}
+.paper-row details p{margin:4px 0 0}
+.paper-list{padding:0 12px;border:1px solid var(--line);border-radius:10px}
+.paper-list+.paper-group{margin-top:16px}
+.paper-group+.paper-list{margin-top:7px}
+.paper-row summary:focus-visible{outline:2px solid var(--accent)}
+@media(max-width:410px){.paper-list{padding:0 9px}.paper-stats{gap:4px}.paper-stats dd{font-size:13px}}
+@media(max-width:460px){
+  .paper-wide{grid-template-columns:1fr}
+  .paper-wide>div{display:flex;align-items:baseline;justify-content:space-between}
+}
 </style>
 </head>
 <body>
@@ -717,6 +745,13 @@ body.can-save .save{display:inline-block}
       </div>
     </details>
     <p class="note" id="picksNote">按號碼旁的「存這組」就會存在你的帳號裡，手機、電腦都看得到。開獎資料更新後，會自動對照存號碼之後的第一期（晚上 8 點後存的，算下一期）。</p>
+  </section>
+
+  <section class="slip" id="paperBox" data-tab="ana" aria-label="虛擬投注">
+    <div class="row"><h2>虛擬投注</h2><button type="button" class="ghost" id="paperRefresh">重新整理</button></div>
+    <p id="paperStatus" role="status">正在讀取策略彙總…</p>
+    <div id="paperRows"></div>
+    <p class="note">各策略獨立模擬，每期各 300 元。累計金額只算已結算期數，損益以估計實領減去投入計算。金額單位為新臺幣元，與「我的號碼」分開記帳。</p>
   </section>
 
   <section class="slip" id="labBox" data-tab="ana" aria-label="預測實驗室" hidden>
@@ -2413,26 +2448,28 @@ function popScore(id,z1){ // 分數越高 = 越像很多人會選的組合（估
   if(copy)why.push(copy>=3?`和上一期重複 ${copy} 個（太像照抄）`:repPct?`含 ${copy} 個上期號碼（大家會避開，中獎人數少約 ${Math.abs(Math.round(repPct))}%）`:`和上一期重複 ${copy} 個`);
   return{sc,why};
 }
+const leastKeyLess=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];return false}; // 挑少人選：逐項比較 [未達 90 分, 重複號碼數, 受歡迎分數]
 function recommendSets(id,n){
   const g=GAMES[id], out=[], used=new Map(), keys=new Set(pendingKeys()), pd=popData(id);
   // 威力彩第二區：實證 01 最少人選、05 最多；從最少人選的 3 個裡隨機挑
   const z2pick=()=>{if(!g.z2)return[];if(!pd||!pd.z2)return[rnd(g.z2.max)+1];const o=pd.z2.map((x,i)=>({v:i+1,x})).sort((a,b)=>a.x-b.x).slice(0,3);return[o[rnd(o.length)].v]};
   for(let k=0;k<n;k++){
     let best=null;
-    // 先盡量用前面幾組沒用過的號碼；剩下的號碼挑不出合格組合時（例如 32 以上的號碼都用完了），改用全部號碼
-    for(const pref of [used,new Map()]){
-      for(let t=0;t<400;t++){ // 隨機抽 400 組，留下最少人會選的那組（每次結果都不同）
-        const z1=g.digits?Array.from({length:g.digits},()=>rnd(10)):pickPrefer(g.z1.n,g.z1.max,[],pref).sort((a,b)=>a-b);
-        const z2=z2pick();
-        if(keys.has(pickKey(id,z1,z2)))continue;
-        if(g.digits){best={z1,z2,sc:0,why:[]};break}
-        if(isPopular(id,z1))continue;
-        const p=popScore(id,z1); if(!best||p.sc<best.sc)best={z1,z2,...p};
-      }
-      if(best)break;
+    // 隨機抽 400 組，依序比：① 抗平分 ≥ 90 分（燈號買法的回本門檻就是用 90 分組合算的）② 跟前面幾組重複的號碼少 ③ 受歡迎分數低。
+    // 5.5.4 之前是「先只從前面沒用過的號碼抽」：冷門號碼用完後，第 4 組以後被迫用熱門號碼，大樂透 5 組有 4 成低於 90 分。
+    // 2014–2026 前瞻回測（熱門度只用開獎前的資料）：開出 ≥ 90 分組合的期，貳參肆獎每注實拿 4.05 個百分點，< 40 分只有 2.87。
+    for(let t=0;t<400;t++){
+      const z1=g.digits?Array.from({length:g.digits},()=>rnd(10)):pickUnique(g.z1.n,g.z1.max,[]).sort((a,b)=>a-b);
+      const z2=z2pick();
+      if(keys.has(pickKey(id,z1,z2)))continue;
+      if(g.digits){best={z1,z2,sc:0,why:[]};break}
+      if(isPopular(id,z1))continue;
+      const q=calcMQI(id,[{z1}]), key=[q&&q.score<90?1:0, z1.reduce((a,v)=>a+(used.get(v)||0),0)];
+      const p=popScore(id,z1); key.push(p.sc);
+      if(!best||leastKeyLess(key,best.key))best={z1,z2,...p,key};
     }
     if(!best)continue;
-    out.push(best); keys.add(pickKey(id,best.z1,best.z2));
+    delete best.key; out.push(best); keys.add(pickKey(id,best.z1,best.z2));
     if(g.z2&&pd&&pd.z2){const x=pd.z2[best.z2[0]-1];if(Number.isFinite(x))best.why.push(`第二區 ${fmt(best.z2[0],2)} 選的人比平均${x<0?'少':'多'} ${Math.abs(Math.round(x))}%`)}
     if(!g.digits)bump(used,best.z1);
   }
@@ -3323,6 +3360,78 @@ const localPicks={doc(id){return{
     reloadLocalPicks()},
   delete:async()=>{store('lucky.picks',rawLocalPicks().filter(p=>p.id!==id));reloadLocalPicks()}
 }}};
+// 僅顯示公開虛擬帳彙總。開獎前號碼和個人紀錄不在此資料流中。
+const paperNames=['分散選號','環狀重疊','六碼全組','低撞號','隨機對照'];
+const paperCacheKey='lucky.paper.v1';
+let paperSnapshot=null, paperBusy=false, paperAt=0;
+function validPaper(j){
+  const count=n=>Number.isSafeInteger(n)&&n>=0;
+  return j&&j.version===1&&Number.isFinite(Date.parse(j.asOf))&&count(j.skipped)&&count(j.missed)&&
+    Array.isArray(j.strategies)&&j.strategies.length===paperNames.length&&j.strategies.every((s,i)=>
+      s&&s.id===i&&[s.cost,s.paid,s.gross,s.jackpot,s.pending,s.pendingCost,s.settled].every(count)&&
+      s.gross>=s.paid&&s.paid>=s.jackpot&&s.cost===300*s.settled&&s.pendingCost===300*s.pending);
+}
+function renderPaper(j,notice=''){
+  if(!validPaper(j))return;
+  const when=new Date(Date.parse(j.asOf)+28800000).toISOString().slice(0,16).replace('T',' ');
+  $('paperStatus').textContent=notice+'帳本更新 '+when+'（台灣時間）'+(j.missed?' · 漏期 '+j.missed+' 期':'');
+  if(paperSnapshot&&JSON.stringify(paperSnapshot)===JSON.stringify(j))return;
+  paperSnapshot=j;
+  const open=new Set(Array.from($('paperRows').querySelectorAll('details[open]'),d=>d.dataset.key));
+  const money=n=>n.toLocaleString('en-US'), signed=n=>(n>0?'+':n<0?'−':'')+money(Math.abs(n));
+  function row(s){
+    const net=s.paid-s.cost, gain=net>0, loss=net<0;
+    const status=s.settled?(gain?'賺 ':loss?'賠 ':'打平')+(net?money(Math.abs(net))+' 元':''):s.pending?'待結算':'未進場';
+    const item=(label,value)=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
+    const pending=s.pending?'待結算 '+s.pending+' 期，共 '+money(s.pendingCost)+' 元':'無待結算';
+    const rate=s.cost?(s.paid/s.cost*100).toFixed(1)+'%':'—';
+    return '<div class="paper-row"><div class="paper-title"><b>'+paperNames[s.id]+'<small>已結 '+s.settled+' 期</small></b>'+
+      '<strong class="'+(gain?'paper-gain':loss?'paper-loss':'')+'">'+status+'</strong></div>'+
+      '<dl class="paper-stats'+(Math.max(s.cost,s.paid)>=1000000?' paper-wide':'')+'">'+item('累計投入',money(s.cost))+item('估計實領',money(s.paid))+item('累計損益',s.settled?signed(net):'—')+'</dl>'+
+      '<details data-key="'+s.id+'"'+(open.has(String(s.id))?' open':'')+'><summary>'+pending+' · 明細</summary>'+
+      '<p>稅前總獎金 '+money(s.gross)+' 元　回收率 '+rate+'</p>'+
+      '<p>不計頭獎的損益 '+(s.settled?signed(net-s.jackpot)+' 元':'—')+'</p></details></div>';
+  }
+  const group=(name,hint,rows)=>'<h3 class="paper-group">'+name+'<small>'+hint+'</small></h3><div class="paper-list">'+rows.map(row).join('')+'</div>';
+  $('paperRows').innerHTML=group('今彩 539','每期追蹤',j.strategies.slice(0,3))+
+    group('大樂透','預估頭獎達 6.75 億才參與 · 已跳過 '+j.skipped+' 期',j.strategies.slice(3));
+}
+async function loadPaper(force=false){
+  if(paperBusy||(!force&&Date.now()-paperAt<60000))return;
+  paperBusy=true;
+  const btn=$('paperRefresh'),local=location.protocol==='file:',apk=local&&location.pathname.startsWith('/android_asset/');
+  btn.disabled=true;btn.textContent='更新中…';
+  const use=j=>{
+    if(!validPaper(j))throw Error('無效彙總');
+    if(paperSnapshot&&Date.parse(j.asOf)<Date.parse(paperSnapshot.asOf))throw Error('舊彙總');
+    renderPaper(j,navigator.onLine===false?'離線 · ':'');
+    store(paperCacheKey,j);
+  };
+  try{
+    if(!paperSnapshot)renderPaper(store(paperCacheKey),'上次儲存 · ');
+    if(local&&!apk){
+      await new Promise((resolve,reject)=>{
+        const tag=document.createElement('script');
+        tag.src='.cache/research/paper/summary.js?t='+Date.now();
+        tag.onload=()=>{tag.remove();resolve()};tag.onerror=()=>{tag.remove();reject(Error('本機無彙總'))};
+        document.head.appendChild(tag);
+      });
+      use(window.lottoPaperSnapshot);
+    }else{
+      if(apk&&!paperSnapshot)try{renderPaper(await (await fetch('paper.json')).json(),'內建資料 · ')}catch{}
+      const url=apk?'https://bkhotey4.github.io/taiwan-lottery-picker-web/paper.json':'paper.json';
+      const res=await Promise.race([fetch(url,{cache:'no-cache'}),new Promise((_,reject)=>setTimeout(()=>reject(Error('逾時')),12000))]);
+      if(!res.ok)throw Error('彙總未就緒');
+      use(await res.json());
+    }
+    paperAt=Date.now();
+  }catch{
+    if(paperSnapshot)renderPaper(paperSnapshot,'無法更新，顯示上次資料 · ');
+    else $('paperStatus').textContent='暫時讀不到策略彙總，請稍後重新整理。';
+  }finally{paperBusy=false;btn.disabled=false;btn.textContent='重新整理'}
+}
+$('paperRefresh').onclick=()=>loadPaper(true);
+loadPaper();
 async function standalone(){
   picksCol=localPicks; document.body.classList.add('can-save');
   $('picksNote').textContent='按號碼旁的「存這組」就會存在這台裝置的瀏覽器裡（換裝置或清除瀏覽資料就不見）。每次打開頁面都會抓最新開獎，自動對照存號碼之後的第一期（晚上 8 點後存的，算下一期）。';
@@ -3342,6 +3451,7 @@ async function standalone(){
 // ---- 即時更新：頁面開著時，開獎時段每 5 分鐘、從別的 App 切回來時，重新抓開獎與 AI 預測 ----
 let liveAt=0, liveBusy=false;
 async function refreshLive(force){
+  loadPaper();
   if(liveBusy||(!force&&Date.now()-liveAt<4*60e3))return;
   liveBusy=true;
   try{
@@ -3434,6 +3544,7 @@ bindFold();
 // ---- 右欄分頁：挑號碼／我的號碼／分析工具（記在這台裝置） ----
 const SIDE_TABS={pick:'挑號碼',mine:'我的號碼',ana:'分析工具'};
 function showTab(tab,scroll){
+  if(tab==='ana')loadPaper();
   if(!SIDE_TABS[tab])tab='pick';
   $('side').dataset.tab=tab; store('lucky.tab',tab);
   document.querySelectorAll('#sideTabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
@@ -3489,7 +3600,7 @@ function setStyle(v){
 }
 document.querySelectorAll('.style-sw button').forEach(b=>b.onclick=()=>setStyle(b.dataset.style));
 setStyle(store('lucky.style')||'b'); // 預設風格：B 彩券行
-const APP_VER='5.5.3'; // 每次發布跟 android/build.sh 的 VERSION_NAME 一起改
+const APP_VER='5.6.0'; // 每次發布跟 android/build.sh 的 VERSION_NAME 一起改
 $('appVer').textContent='版本 '+APP_VER;
 $('gearBtn').onclick=e=>{e.stopPropagation();const p=$('settingsPanel'),o=p.hidden;p.hidden=!o;$('gearBtn').setAttribute('aria-expanded',String(o))};
 document.addEventListener('click',e=>{const p=$('settingsPanel');if(!p.hidden&&!e.target.closest('#settingsPanel,#gearBtn')){p.hidden=true;$('gearBtn').setAttribute('aria-expanded','false')}});
