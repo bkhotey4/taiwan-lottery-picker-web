@@ -460,6 +460,19 @@ body.can-save .save{display:inline-block}
 /* 虛擬投注。各組成本與損益分開，金額欄支援窄螢幕。 */
 #paperBox{gap:10px}
 #paperStatus{margin:0;font-size:12px;color:var(--muted)}
+#packCompare{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#packCompare>summary{font-size:14px;font-weight:700;cursor:pointer;line-height:1.75}
+#packCompare .controls{margin:12px 0;gap:9px}
+#packCompare .field{flex:1 1 110px;min-width:0}
+#packCompare select{width:100%;min-width:0}
+#packCompare p{margin:9px 0;font-size:13px;line-height:1.65}
+#packCompare table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+#packCompare th,#packCompare td{border-bottom:1px solid var(--line);padding:9px 2px;text-align:right}
+#packCompare tr>:first-child{text-align:left}
+#packCompare th{font-size:12px;color:var(--muted)}
+#packCompare small{display:block;color:var(--muted);font-size:12px}
+#packCompare .pack-top{background:var(--bg);font-weight:700}
+#packCompare .pack-hint{border-left:3px solid var(--pick);padding-left:9px}
 .paper-group{margin:4px 0 0;font-size:14px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .paper-group small,.paper-row small{font-size:12px;color:var(--muted);font-weight:400}
 .paper-row{border-top:1px solid var(--line);padding:12px 0}
@@ -750,6 +763,17 @@ body.can-save .save{display:inline-block}
   <section class="slip" id="paperBox" data-tab="ana" aria-label="虛擬投注">
     <div class="row"><h2>虛擬投注</h2><button type="button" class="ghost" id="paperRefresh">重新整理</button></div>
     <p id="paperStatus" role="status">正在讀取策略彙總…</p>
+    <details id="packCompare">
+      <summary>今彩 539　包幾碼能中大獎？</summary>
+      <div class="controls">
+        <label class="field">每期模擬上限（元）<select id="packLimit"><option>50</option><option>300</option><option>1050</option><option selected>2800</option><option>6300</option><option>12600</option><option value="218400">顯示全部</option></select></label>
+        <label class="field">比較目標<select id="packGoal"><option value="four">貳獎以上</option><option value="five">頭獎</option><option value="1">淨賺至少 1 元</option><option value="10000">淨賺至少 1 萬</option><option value="100000">淨賺至少 10 萬</option></select></label>
+      </div>
+      <div id="packResults" aria-live="polite"></div>
+      <p class="note">候選中幾顆，指開出的 5 顆裡有幾顆落在你選的範圍。全包會買齊所有組合，縮水只取其中 6 注。用一般期面額估算，單注超過 5,000 元先扣 20.4%，未計超額均分與加碼。</p>
+      <label class="field">逐項查看命中條件<select id="packDetail"></select></label>
+      <div id="packOutcomes"></div>
+    </details>
     <div id="paperRows"></div>
     <p class="note">各策略獨立模擬，每期各 300 元。累計金額只算已結算期數，損益以估計實領減去投入計算。金額單位為新臺幣元，與「我的號碼」分開記帳。</p>
   </section>
@@ -3361,15 +3385,74 @@ const localPicks={doc(id){return{
   delete:async()=>{store('lucky.picks',rawLocalPicks().filter(p=>p.id!==id));reloadLocalPicks()}
 }}};
 // 僅顯示公開虛擬帳彙總。開獎前號碼和個人紀錄不在此資料流中。
+// 以候選號碼的位置計數。每一種子集的權重為其餘開獎球落在候選之外的組合數。
+function packCases539(n,mode){
+  const choose=(a,b)=>a<b||b<0?0:comb(a,b);
+  const patterns={group:['12346','12347','12348','25678','35678','45678'],cross:['12345','12346','12378','14567','24568','35678']};
+  const tickets=patterns[mode],cost=(tickets?6:choose(n,5))*50,rows=[];
+  const name=tickets?(mode==='group'?'8 碼分組':'8 碼交錯'):n+' 碼全包';
+  function push(k,counts,ways){
+    const paid=counts[2]*50+counts[3]*300+counts[4]*15920+counts[5]*6368000;
+    rows.push({k,counts,ways,net:paid-cost,four:counts[4]+counts[5]>0,five:counts[5]>0});
+  }
+  if(tickets){
+    for(let subset=0;subset<256;subset++){
+      const k=subset.toString(2).replace(/0/g,'').length;
+      if(k>5)continue;
+      const c=[0,0,0,0,0,0];
+      for(const line of tickets)c[[...line].filter(d=>subset&(1<<(Number(d)-1))).length]++;
+      push(k,c,choose(31,5-k));
+    }
+  }else for(let k=0;k<=5;k++){
+    const c=Array.from({length:6},(_,h)=>choose(k,h)*choose(n-k,5-h));
+    push(k,c,choose(n,k)*choose(39-n,5-k));
+  }
+  return {name,mode,cost,rows};
+}
+function renderPack539(){
+  const limit=Number($('packLimit').value),goal=$('packGoal').value,detail=$('packDetail');
+  const num=v=>v.toLocaleString('en-US'),signed=v=>(v<0?'−':v>0?'+':'')+num(Math.abs(v));
+  const data=[packCases539(5,'full'),packCases539(6,'full'),packCases539(8,'group'),packCases539(8,'cross')];
+  for(let n=7;n<=16;n++)data.push(packCases539(n,'full'));
+  const shown=data.filter(d=>d.cost<=limit);
+  for(const d of shown)d.wins=d.rows.reduce((v,r)=>v+((goal==='four'?r.four:goal==='five'?r.five:r.net>=Number(goal))?r.ways:0),0);
+  const top=Math.max(...shown.map(d=>d.wins));
+  const lines=shown.map(d=>'<tr class="'+(d.wins&&d.wins===top?'pack-top':'')+'"><td>'+d.name+'<small>'+num(d.cost/50)+' 注</small></td><td>'+num(d.cost)+'</td><td>'+num(d.wins)+'<small>'+(100*d.wins/575757).toFixed(4)+'%</small></td></tr>').join('');
+  const spreadWins=goal==='five'?6:goal==='four'?1026:goal==='1'?4026:goal==='10000'?1026:6;
+  $('packResults').innerHTML='<p>全部 575,757 種開獎結果中，有多少種能達標？底色標出上限內達標次數最多的排法。各列花費可能不同。</p>'+
+    '<table><thead><tr><th>包法</th><th>成本（元）</th><th>達標情況數</th></tr></thead><tbody>'+lines+'</tbody></table>'+
+    (limit>=300?'<p class="pack-hint">對照組：同樣 300 元，把 6 注完全分開、使用 30 個不同號碼，有 '+num(spreadWins)+' 種達標。'+(goal==='five'?'同樣 6 注且組合不同，中頭獎的機會相同。':'')+'</p>':'');
+  const prev=detail.value||'8 碼交錯';
+  const selected=shown.find(d=>d.name===prev)||shown[0];
+  if(detail.options.length!==shown.length)detail.innerHTML=shown.map(d=>'<option>'+d.name+'</option>').join('');
+  detail.value=selected.name;
+  const d=selected;
+  let html='<p>共 '+num(d.cost/50)+' 注，投入 '+num(d.cost)+' 元。下表已扣掉全部成本。</p><table><thead><tr><th>候選命中</th><th>貳獎以上</th><th>淨損益（元）</th></tr></thead><tbody>';
+  for(let k=5;k>=0;k--){
+    const a=d.rows.filter(r=>r.k===k);
+    if(!a.length)continue;
+    const lo=Math.min(...a.map(r=>r.net)),hi=Math.max(...a.map(r=>r.net)),four=a.filter(r=>r.four).length;
+    const hits=a.length===1?a[0].counts.slice(2).map((c,i)=>c?['肆','參','貳','頭'][i]+'獎×'+c:'').filter(Boolean).reverse().join('、'):'';
+    html+='<tr><td>'+k+' 顆</td><td>'+(four===0?'無':four===a.length?'全部':four+' / '+a.length)+'</td><td>'+signed(lo)+(hi===lo?'':' 至<br>'+signed(hi))+(hits?'<small>'+hits+'</small>':'')+'</td></tr>';
+  }
+  html+='</tbody></table>';
+  if(d.mode!=='full')html+='<p class="pack-hint">5 顆都在這 8 碼裡，56 種情況都至少中貳獎，其中 6 種中頭獎。只中 4 顆時，能否拿到貳獎取決於是哪 4 顆。</p>';
+  else html+='<p class="pack-hint">全包仍須 5 顆都落在候選裡，才有頭獎。選更多碼也會提高成本。</p>';
+  $('packOutcomes').innerHTML=html;
+}
+for(const id of ['packLimit','packGoal','packDetail'])$(id).onchange=renderPack539;
+$('packCompare').ontoggle=()=>{if($('packCompare').open)renderPack539()};
+
 const paperNames=['分散選號','環狀重疊','六碼全組','低撞號','隨機對照'];
 const paperCacheKey='lucky.paper.v1';
 let paperSnapshot=null, paperBusy=false, paperAt=0;
 function validPaper(j){
   const count=n=>Number.isSafeInteger(n)&&n>=0;
-  return j&&j.version===1&&Number.isFinite(Date.parse(j.asOf))&&count(j.skipped)&&count(j.missed)&&
-    Array.isArray(j.strategies)&&j.strategies.length===paperNames.length&&j.strategies.every((s,i)=>
+  const valid=(a,n)=>Array.isArray(a)&&a.length===n&&a.every((s,i)=>
       s&&s.id===i&&[s.cost,s.paid,s.gross,s.jackpot,s.pending,s.pendingCost,s.settled].every(count)&&
       s.gross>=s.paid&&s.paid>=s.jackpot&&s.cost===300*s.settled&&s.pendingCost===300*s.pending);
+  return j&&j.version===1&&Number.isFinite(Date.parse(j.asOf))&&count(j.skipped)&&count(j.missed)&&
+    valid(j.strategies,paperNames.length)&&(!j.wheels||valid(j.wheels,3));
 }
 function renderPaper(j,notice=''){
   if(!validPaper(j))return;
@@ -3385,7 +3468,8 @@ function renderPaper(j,notice=''){
     const item=(label,value)=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>';
     const pending=s.pending?'待結算 '+s.pending+' 期，共 '+money(s.pendingCost)+' 元':'無待結算';
     const rate=s.cost?(s.paid/s.cost*100).toFixed(1)+'%':'—';
-    return '<div class="paper-row"><div class="paper-title"><b>'+paperNames[s.id]+'<small>已結 '+s.settled+' 期</small></b>'+
+    const label=paperNames[s.id]||['八碼分組','八碼交錯','近 30 期熱門八碼交錯'][s.id-5];
+    return '<div class="paper-row"><div class="paper-title"><b>'+label+'<small>已結 '+s.settled+' 期</small></b>'+
       '<strong class="'+(gain?'paper-gain':loss?'paper-loss':'')+'">'+status+'</strong></div>'+
       '<dl class="paper-stats'+(Math.max(s.cost,s.paid)>=1000000?' paper-wide':'')+'">'+item('累計投入',money(s.cost))+item('估計實領',money(s.paid))+item('累計損益',s.settled?signed(net):'—')+'</dl>'+
       '<details data-key="'+s.id+'"'+(open.has(String(s.id))?' open':'')+'><summary>'+pending+' · 明細</summary>'+
@@ -3394,6 +3478,7 @@ function renderPaper(j,notice=''){
   }
   const group=(name,hint,rows)=>'<h3 class="paper-group">'+name+'<small>'+hint+'</small></h3><div class="paper-list">'+rows.map(row).join('')+'</div>';
   $('paperRows').innerHTML=group('今彩 539','每期追蹤',j.strategies.slice(0,3))+
+    (j.wheels?group('今彩 539 · 八碼縮水','每組 6 注',j.wheels.map(s=>({...s,id:s.id+5}))):'')+
     group('大樂透','預估頭獎達 6.75 億才參與 · 已跳過 '+j.skipped+' 期',j.strategies.slice(3));
 }
 async function loadPaper(force=false){
@@ -3605,7 +3690,7 @@ function setStyle(v){
 }
 document.querySelectorAll('.style-sw button').forEach(b=>b.onclick=()=>setStyle(b.dataset.style));
 setStyle(store('lucky.style')||'b'); // 預設風格：B 彩券行
-const APP_VER='5.6.1'; // 每次發布跟 android/build.sh 的 VERSION_NAME 一起改
+const APP_VER='5.7.0'; // 每次發布跟 android/build.sh 的 VERSION_NAME 一起改
 $('appVer').textContent='版本 '+APP_VER;
 $('gearBtn').onclick=e=>{e.stopPropagation();const p=$('settingsPanel'),o=p.hidden;p.hidden=!o;$('gearBtn').setAttribute('aria-expanded',String(o))};
 document.addEventListener('click',e=>{const p=$('settingsPanel');if(!p.hidden&&!e.target.closest('#settingsPanel,#gearBtn')){p.hidden=true;$('gearBtn').setAttribute('aria-expanded','false')}});
