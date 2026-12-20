@@ -3549,7 +3549,12 @@ function showTab(tab,scroll){
   $('side').dataset.tab=tab; store('lucky.tab',tab);
   document.querySelectorAll('#sideTabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
   document.querySelectorAll('.jump a[data-tab]').forEach(a=>a.setAttribute('aria-current',String(a.dataset.tab===tab)));
-  if(scroll){const t=$('side');t.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+  if(scroll){
+    // 手機上的 .col 使用 display:contents，必須捲到有實際尺寸的分頁內容。
+    const side=$('side'),t=side.getClientRects().length?side:
+      Array.from(side.querySelectorAll('section[data-tab]')).find(s=>s.dataset.tab===tab&&s.getClientRects().length);
+    if(t)t.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  }
 }
 function sectionTab(el){const sec=el&&el.closest('section[data-tab]');return sec?sec.dataset.tab:null}
 document.querySelectorAll('#sideTabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab,false));
@@ -3600,7 +3605,7 @@ function setStyle(v){
 }
 document.querySelectorAll('.style-sw button').forEach(b=>b.onclick=()=>setStyle(b.dataset.style));
 setStyle(store('lucky.style')||'b'); // 預設風格：B 彩券行
-const APP_VER='5.6.0'; // 每次發布跟 android/build.sh 的 VERSION_NAME 一起改
+const APP_VER='5.6.1'; // 每次發布跟 android/build.sh 的 VERSION_NAME 一起改
 $('appVer').textContent='版本 '+APP_VER;
 $('gearBtn').onclick=e=>{e.stopPropagation();const p=$('settingsPanel'),o=p.hidden;p.hidden=!o;$('gearBtn').setAttribute('aria-expanded',String(o))};
 document.addEventListener('click',e=>{const p=$('settingsPanel');if(!p.hidden&&!e.target.closest('#settingsPanel,#gearBtn')){p.hidden=true;$('gearBtn').setAttribute('aria-expanded','false')}});
