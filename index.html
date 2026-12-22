@@ -618,6 +618,10 @@ body.can-save .save{display:inline-block}
       <table><thead><tr><th>獎項</th><th>對中條件</th><th>機率</th><th>每注獎金</th></tr></thead><tbody id="tierRows"></tbody></table>
       <p class="rule" id="tierNote"></p>
     </details>
+    <details class="more-box">
+      <summary>中大獎怎麼領？用支票可省 0.4% 印花稅</summary>
+      <p class="note">頭獎、貳獎這類大獎，領獎時跟銀行說<b>要開支票</b>，並在領獎收據寫上支票名稱和號碼，就不用扣 0.4% 印花稅：每 100 萬元省 4,000 元，1 億元省 40 萬元。領現金或轉帳都要扣。中國信託開一張支票收 150 元，獎金超過 37,500 元才划算。20% 所得稅照扣。開獎隔天起 3 個月內要領，辦理前先跟銀行確認。<br>依據：<a href="https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-saving-manual/local/stamp-tax/2DrzRRw" target="_blank" rel="noopener">財政部節稅手冊</a>、<a href="https://www.tax.taichung.gov.tw/4499/5084/5176/14772/normalPost" target="_blank" rel="noopener">臺中市稅務局</a>、<a href="https://www.ctbcbank.com/content/dam/twrbo/pdf/aboutctbc/applyform/Fee.pdf" target="_blank" rel="noopener">中國信託收費表</a>（2026/12 查）</p>
+    </details>
     <p class="note" id="chanceNote"></p>
   </section>
 </div>
@@ -1753,6 +1757,13 @@ function renderLab(){
 
 // ---- 預算比較：每注價格（元） ----
 const PRICE={lotto:50,power:100,d539:50,s3:25,s4:25};
+// 大獎用支票領（收據註明票據名稱、號碼）免 0.4% 印花稅；中國信託開支票每張 150 元 → 單注獎金超過 37,500 元才划算
+const STAMP_TAX=0.004, CHEQUE_FEE=150;
+function chequeTip(id,prize,amt){ // 金額還查不到時：頭獎，以及大樂透、威力彩的貳獎先提醒
+  if(!(amt>0))return prize==='頭獎'||(prize==='貳獎'&&['lotto','power'].includes(id))?'領獎時要求開支票，可省 0.4% 印花稅':'';
+  const save=Math.floor(amt*STAMP_TAX)-CHEQUE_FEE;
+  return save>0?`領獎時要求開支票（收據寫明支票號碼），免 0.4% 印花稅，扣掉手續費約省 ${save.toLocaleString('en-US')} 元`:'';
+}
 // ---- 依目標比較各玩法：同樣的預算，各彩種這一期的中獎機率與平均拿回 ----
 const GOALS={any:'至少中一個獎',ev:'平均拿回',mil:'中 100 萬以上',jp:'中頭獎'};
 function goalPick(rows,goal){ // 純函式：依目標挑最好的彩種（買不到 1 注的不算；頭獎不比 3星／4星的壹獎）
@@ -2365,11 +2376,11 @@ function renderPicks(){
   let drawn=0, won=0, spent=0, gained=0, unknown=0, pendN=0, pendCost=0;
   const rows=picks.map(p=>{
     const g=GAMES[p.game], st=drawForPick(p), s={z1:p.z1,z2:p.z2};
-    let status, win=false;
+    let status, win=false, tip='';
     if(st.state==='drawn'){
       const m=matchSet(p.game,s,st.draw); drawn++; spent+=PRICE[p.game];
       let money='';
-      if(m.prize){won++;win=true;const amt=st.draw.prizes&&st.draw.prizes[m.prize];
+      if(m.prize){won++;win=true;const amt=st.draw.prizes&&st.draw.prizes[m.prize]; tip=chequeTip(p.game,m.prize,amt);
         if(Number.isFinite(amt)){gained+=amt;money=` ${amt.toLocaleString('en-US')} 元`}else{unknown++;money='（金額查不到）'}}
       const when=st.draw.date?`（${st.draw.date.slice(5).replace('-','/')}）`:'';
       status=`第 ${st.draw.period} 期${when}：${m.hitTxt} → ${m.prize?m.prize+money:'沒中獎'}`;
@@ -2381,7 +2392,7 @@ function renderPicks(){
     const nums=g.digits?p.z1.map((v,j)=>hl(v,dn&&dn[j]===v)).join(''):p.z1.map(v=>hl(fmt(v,2),dn&&dn.includes(v))).join(' ')+(p.z2.length?' ＋ '+p.z2.map(v=>hl(fmt(v,2),p.game==='power'&&dn&&v===sp)).join(' '):'');
     const sv=taipei(p.createdAt);
     return `<div class="pick"><span class="gname">${g.name}</span><span class="nums">${nums}</span><span class="rule">${sv.date.slice(5).replace('-','/')} 存${p.src&&PICK_SRC[p.src]?' · '+PICK_SRC[p.src]:''}</span>`+
-      `<button type="button" class="ghost del" data-id="${p.id}">刪除</button><span class="status${win?' win':''}">${status}</span></div>`;
+      `<button type="button" class="ghost del" data-id="${p.id}">刪除</button><span class="status${win?' win':''}">${status}</span>${tip?`<span class="status">${tip}</span>`:''}</div>`;
   });
   const net=gained-spent;
   $('picksSum').textContent=picks.length?`共 ${picks.length} 組 · 已開獎 ${drawn} 組 · 中獎 ${won} 組`:'';
@@ -3690,7 +3701,7 @@ function setStyle(v){
 }
 document.querySelectorAll('.style-sw button').forEach(b=>b.onclick=()=>setStyle(b.dataset.style));
 setStyle(store('lucky.style')||'b'); // 預設風格：B 彩券行
-const APP_VER='5.7.0'; // 每次發布跟 android/build.sh 的 VERSION_NAME 一起改
+const APP_VER='5.7.1'; // 每次發布跟 android/build.sh 的 VERSION_NAME 一起改
 $('appVer').textContent='版本 '+APP_VER;
 $('gearBtn').onclick=e=>{e.stopPropagation();const p=$('settingsPanel'),o=p.hidden;p.hidden=!o;$('gearBtn').setAttribute('aria-expanded',String(o))};
 document.addEventListener('click',e=>{const p=$('settingsPanel');if(!p.hidden&&!e.target.closest('#settingsPanel,#gearBtn')){p.hidden=true;$('gearBtn').setAttribute('aria-expanded','false')}});
