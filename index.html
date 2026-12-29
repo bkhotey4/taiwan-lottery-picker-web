@@ -673,8 +673,8 @@ body.can-save .save{display:inline-block}
     <p class="money" id="recScore"></p>
   </section>
 
-  <section class="slip" id="evBox" data-tab="pick" aria-label="這期值不值得買" hidden>
-    <div class="row"><h2>這期值不值得買？</h2><span class="rule" id="evMeta"></span></div>
+  <section class="slip" id="evBox" data-tab="pick" aria-label="每注平均回報估計" hidden>
+    <div class="row"><h2>每注平均回報估計</h2><span class="rule" id="evMeta"></span></div>
     <p class="ev-head" id="evHead"></p>
     <div class="ev-bar" id="evBar" aria-hidden="true"></div>
     <div class="ev-scale" aria-hidden="true"><span>0</span><span>紅線＝平常</span><span>拿回 100%</span></div>
@@ -839,7 +839,7 @@ body.can-save .save{display:inline-block}
     <div id="rsBT"><p class="rule">歷年資料載入後計算。</p></div>
     <h3 class="lab-h">四大數學與 AI 攻防體系</h3>
     <div class="rs-list">
-      <div class="rs-item"><b>第一層：資金控管（凱利公式）</b><br><span class="rule">平常每注平均拿回都少於票價，凱利公式的最佳下注比例是 0（不買）。頭獎要累積到 <span id="rsBE">（計算中）</span>，平均拿回才會回本（本站「這期值不值得買」扣稅、算進平分後的實算，隨銷售額變動）；在那之前出手都是娛樂支出。</span></div>
+      <div class="rs-item"><b>第一層：資金控管（凱利公式）</b><br><span class="rule">平常每注平均拿回都少於票價，凱利公式的最佳下注比例是 0（不買）。頭獎要累積到 <span id="rsBE">（計算中）</span>，平均拿回才會回本（本站「每注平均回報估計」扣稅、算進平分後的模型估算，隨銷售額變動）；這不是單注回本機率或投注時機建議，彩券仍是娛樂支出。</span></div>
       <div class="rs-item"><b>第二層：組合設計覆蓋矩陣（Covering Designs）</b><br><span class="rule">Steiner 系統與正交輪配消除 85% 組合冗餘；衝刺二三獎採用公用膽碼與 5 膽 44 拖 / 4 膽 35 拖全拖矩陣。</span></div>
       <div class="rs-item"><b>第三層：號碼長相（典型集）只是描述</b><br><span class="rule">算術複雜度（AC）、和值、連號、同尾數只是描述「隨機開出的號碼通常長什麼樣子」。每一組號碼開出的機率完全一樣，篩選這些不會比較容易中；本站也查過，扣掉號碼本身的熱門度後，這些圖形對「中了要跟幾個人分」也沒有一致的影響。</span></div>
       <div class="rs-item"><b>第四層：賽局反群眾最大熵優化（Stern-Cover MaxEnt）</b><br><span class="rule">用全部期數的中獎人數估出每個號碼被選的程度：大號碼與剛開過的號碼比較少人選。中獎機率不變，差別只在中了跟幾個人分：<span id="rsAnti">（計算中）</span></span></div>
@@ -2206,7 +2206,7 @@ function run(anim,log=anim){
   {const t=new Date(Date.now()+8*3600e3), hm=`${String(t.getUTCHours()).padStart(2,'0')}:${String(t.getUTCMinutes()).padStart(2,'0')}`;
    const L0=lastStat&&lastStat.L;
    $('setsInfo').innerHTML=L0?`<b>統計模型算出的號碼</b> · 用到 ${rocYear(L0.to)} 年第 ${Number(L0.to)%1e6} 期為止 ${L0.draws.toLocaleString('en-US')} 期開獎計算 · 新開獎後自動重算<br><span>不是亂數：每組來自不同模型。模型回測都跟隨機差不多，詳見「分析工具 → 預測實驗室」</span>`
-     :target==='tier2'?`<b>衝刺貳獎（集中火力模式）</b> · ${hm} 選的 · 包含公用核心膽碼 · 專攻貳獎與二三獎連鎖<br><span>${g.digits?'每注固定後位公用膽碼，輪配首位達成二三獎全包斷崖套利':(g.z2?'每組共享公用膽碼，膽碼命中時多注將同時中獎（連鎖爆發）；威力彩第二區自動採正交輪配':'每組共享公用膽碼，膽碼命中時多注將同時中獎（連鎖爆發）')}</span>`
+     :target==='tier2'?`<b>衝刺貳獎（共享膽碼模式）</b> · ${hm} 選的<br><span>${g.digits?'多注共享後位公用膽碼':'多注共享公用膽碼'}；不保證中獎或獲利。</span>`
      :target==='stat'?`<b>統計資料載入中…</b>（先顯示中獎機率最大的組合，資料載入後會自動換成統計模型的號碼）`
      :lastOpt?`<b>中獎機率最大的組合</b> · ${hm} 選的 · 按「重新選號」再選一次<br><span>每組盡量不會同時中獎，「至少中一個獎」比隨機買高；可以指定必選號碼</span>`
      :`<b>隨機號碼</b> · ${hm} 抽的 · 按「重新選號」再抽一次<br><span>純隨機、可以指定必選號碼；想挑比較少人選的，用右邊「挑號碼」分頁的「挑少人選的號碼」</span>`}
@@ -2574,7 +2574,7 @@ function renderRecScore(){
   el.innerHTML=`<b>推薦成績：</b>推薦過 ${recs.length} 組，已開獎 ${drawn} 組，中獎 <b>${won}</b> 組（理論上平均約 ${exp.toFixed(1)} 組）`+
     (drawn?`，花 ${spent.toLocaleString('en-US')} 元、中 ${gained.toLocaleString('en-US')} 元。`:'。');
 }
-// ---- 這期值不值得買：每注平均拿回多少（期望值） ----
+// ---- 每注平均回報估計（期望值） ----
 // 中獎機率固定，但獎金每期不同。小獎用最近幾期實際每注獎金平均；頭獎用「上期累積＋本期銷售撥入」估計，
 // 並用泊松分布估計同一期還有幾個人也中頭獎（要平分）。每注超過 5,000 元的獎金扣 20% 所得稅＋0.4% 印花稅。
 // scripts/ai-predict.mjs 裡有同一套計算（每晚記錄，划算時通知），兩邊要一起改。
@@ -2640,11 +2640,13 @@ function renderEV(){
   const r=latest[cur], pd=popData(cur), e=r&&evCalc(cur,r.evd,pd&&pd.w,offJackpot(cur));
   if(!e){box.hidden=true;return}
   box.hidden=false;
-  const yuan=x=>Math.round(x).toLocaleString('en-US')+' 元', pc=x=>Math.round(x*100)+'%';
-  const verdict=e.ret>=1?['期望值超過票價（很少見）','good']:e.ret>=e.baseRet*1.25?['比平常划算','good']:e.ret>=e.baseRet*1.05?['比平常好一點','']:['普通（跟平常差不多）',''];
-  const secBadge=e.sec&&e.sec.carry>0?`<span class="ev-tag good" title="貳獎連槓 ${e.sec.streak} 期，總額估計約 ${money(e.sec.pool)}">🎯 貳獎連 ${e.sec.streak} 槓（累積 ${money(e.sec.carry)}）</span>`:e.sec&&e.sec.pool>=1e7?`<span class="ev-tag good" title="貳獎總額估計約 ${money(e.sec.pool)}">🎯 貳獎總額破千萬（${money(e.sec.pool)}）</span>`:'';
+  const yuan=x=>Math.round(x).toLocaleString('en-US')+' 元';
+  const pc=x=>x!==1&&Math.round(x*1000)===1000?(x<1?'略低於 100%':'略高於 100%'):(x*100).toFixed(1)+'%';
+  const compare=e.ret>1?'高於':e.ret===1?'等於':'低於';
+  const verdict='估計平均回報'+compare+'票價';
+  const secBadge=e.sec&&e.sec.carry>0?`<span class="ev-tag" title="貳獎連槓 ${e.sec.streak} 期，總額估計約 ${money(e.sec.pool)}">貳獎連 ${e.sec.streak} 槓（累積 ${money(e.sec.carry)}）</span>`:e.sec&&e.sec.pool>=1e7?`<span class="ev-tag" title="貳獎總額估計約 ${money(e.sec.pool)}">貳獎總額破千萬（${money(e.sec.pool)}）</span>`:'';
   $('evMeta').textContent=g.name;
-  $('evHead').innerHTML=`每注 ${e.price} 元，平均拿回 <b>${e.ev.toFixed(1)} 元</b>（<b>${pc(e.ret)}</b>）<span class="ev-tag ${verdict[1]}">${verdict[0]}</span>${secBadge}`;
+  $('evHead').innerHTML=`每注 ${e.price} 元，平均拿回 <b>${e.ev.toFixed(1)} 元</b>（<b>${pc(e.ret)}</b>）<span class="ev-tag">${verdict}</span>${secBadge}`;
   $('evBar').innerHTML=`<span class="fill" style="width:${Math.min(100,e.ret*100).toFixed(1)}%"></span><span class="base" style="left:${Math.min(100,e.baseRet*100).toFixed(1)}%" title="平常"></span>`;
   const lines=[];
   if(cur==='d539'){const R=d539Rule(r.evd);lines.push(`頭獎每注 ${money(R.jp)}、合計最多 ${money(R.cap)}（${R.fromData?'依最近開獎推算':'公告值'}；太多人中會平分），不會累積，所以每期的期望值都差不多。`)}
@@ -2654,32 +2656,19 @@ function renderEV(){
       :`上期頭獎沒人中，這期頭獎估計約 <b>${money(e.pool)}</b>（累積 ${money(e.carry)}＋本期銷售撥入約 ${money(e.fresh)}）。`);
     lines.push(`頭獎剛被開走時（平常）約拿回 ${e.base.toFixed(1)} 元（${pc(e.baseRet)}）。頭獎要累積到約 <b>${money(e.breakeven)}</b>，平均拿回的錢才會回到 ${e.price} 元${evbtOf(cur)&&evbtOf(cur).be?`（這是照目前銷售額算；頭獎越高買的人越多，依歷年回測實際約要 ${evbtOf(cur).be} 億）`:''}。`);
   }
-  if(e.sec&&e.sec.carry>0)lines.splice(1,0,`<b>貳獎已連 ${e.sec.streak} 期沒人中，累積 ${money(e.sec.carry)}</b>，這期貳獎總額估計約 <b>${money(e.sec.pool)}</b>（平常約 ${money(e.sec.typical)}），中 ${cur==='lotto'?'5 個＋特別號':'第一區 6 個'}就有機會${e.sec.pool>=1e6?'拿到百萬以上':''}；機率 ${oneIn(e.table[1].p)}，比頭獎容易 ${Math.round(e.table[1].p/e.table[0].p)} 倍。（建議：可將選號目標切換為「衝刺二三獎」，使用公用膽碼包牌集中火力）`);
+  if(e.sec&&e.sec.carry>0)lines.splice(1,0,`<b>貳獎已連 ${e.sec.streak} 期沒人中，累積 ${money(e.sec.carry)}</b>，這期貳獎總額估計約 <b>${money(e.sec.pool)}</b>（平常約 ${money(e.sec.typical)}），中 ${cur==='lotto'?'5 個＋特別號':'第一區 6 個'}就有機會${e.sec.pool>=1e6?'拿到百萬以上':''}；機率 ${oneIn(e.table[1].p)}，比頭獎容易 ${Math.round(e.table[1].p/e.table[0].p)} 倍。獎池累積不會提高中獎機率。`);
   if(pd){const diff=(e.jpLeast/e.jpMost-1)*100;
     lines.push(`選號會影響平均拿回：最少人選的組合每注約 <b>${e.evLeast.toFixed(1)} 元</b>、一般 ${e.ev.toFixed(1)} 元、最多人選的約 ${e.evMost.toFixed(1)} 元${PARI[cur].length?`，差別主要來自${PARI[cur].join('、')}是「中的人平分」（台彩全部期數實證：大號多的期數，參獎／肆獎每注獎金比生日號多的期數高約 45%）`:''}。`);
     lines.push(`萬一中頭獎，平均實拿（扣稅、算進跟別人平分）：最少人選的組合約 <b>${money(e.jpLeast)}</b>、一般組合約 ${money(e.jpAvg)}、最多人選的組合約 ${money(e.jpMost)}，相差約 <b>${diff.toFixed(1)}%</b>。`+
-      `同一期還有別人也中頭獎的機率約 ${pct(e.pOther)}，${diff>=3?'所以挑比較少人選的號碼有一點幫助。':'所以挑哪組號碼幾乎沒差別。'}`)}
+      `同一期還有別人也中頭獎的機率約 ${pct(e.pOther)}，這些都是模型估計，不改變每注中獎機率。`)}
   // 平均拿回的錢是哪些獎項給的：頭獎其實只佔一部分，大多數來自小獎
   const tot=e.table.reduce((a,x)=>a+x.p*x.net,0), parts=e.table.map(x=>({n:x.name,v:x.p*x.net})).filter(x=>x.v>0);
-  lines.push(`這 ${e.ev.toFixed(1)} 元是哪些獎給的：${parts.map(x=>`${x.n} ${x.v.toFixed(1)} 元（${Math.round(x.v/tot*100)}%）`).join('、')}。頭獎只佔 ${Math.round(parts[0].v/tot*100)}%，其他都是小獎累積的；但每注平均拿回仍然少於票價，所以靠小獎累積一樣是虧的。`);
+  lines.push(`這 ${e.ev.toFixed(1)} 元是哪些獎給的：${parts.map(x=>`${x.n} ${x.v.toFixed(1)} 元（${Math.round(x.v/tot*100)}%）`).join('、')}。頭獎只佔 ${Math.round(parts[0].v/tot*100)}%，其他都是小獎累積的；這是長期平均估計，不代表這一注會回本。`);
   $('evLine').innerHTML=lines[0]||''; $('evBody').innerHTML=lines.slice(1).map(x=>`<p>${x}</p>`).join('');
   const elKelly=$('evKelly');
   if(elKelly){
-    if(e.ret>=1){
-      elKelly.className='ev-kelly good';
-      elKelly.innerHTML=`🚀 <b>凱利數學決策：正期望值窗口開啟！</b>（期望拿回 <b>${pc(e.ret)}</b>）<br><span>理論最佳策略：建議以娛樂預算的 1%～2% 啟用「衝刺二三獎」或「5 膽包牌」精確進攻。</span> <button type="button" class="ghost" id="evSwitchTier2" style="margin-left:6px;padding:3px 8px;font-size:11px;font-weight:700">一鍵切換衝刺二三獎</button>`;
-    }else if(e.sec&&e.sec.carry>0){
-      elKelly.className='ev-kelly good';
-      elKelly.innerHTML=`🎯 <b>凱利數學決策：貳獎連 ${e.sec.streak} 槓溢價中！</b>（累積 ${money(e.sec.carry)}）<br><span>貳獎難度遠低於頭獎，二獎池膨脹時是絕佳套利時機。</span> <button type="button" class="ghost" id="evSwitchTier2" style="margin-left:6px;padding:3px 8px;font-size:11px;font-weight:700">一鍵切換衝刺二三獎</button>`;
-    }else{
-      elKelly.className='ev-kelly';
-      elKelly.innerHTML=`💡 <b>凱利破產防禦：</b>當前期望值為票價的 <b>${pc(e.ret)}</b>（小於 100%）。<br><span>依凱利準則，常態負期望值下全押必敗；建議嚴格小額娛樂或休兵觀望，等待連槓正期望值窗口開啟。</span>`;
-    }
-    const bSw=$('evSwitchTier2');
-    if(bSw)bSw.onclick=()=>{
-      $('target').value='tier2'; target='tier2'; store('lucky.target','tier2'); renderAvoid(); run(true);
-      $('target').scrollIntoView({behavior:'smooth',block:'center'});
-    };
+    elKelly.className='ev-kelly';
+    elKelly.textContent=`依目前銷售與派彩假設，單注長期平均回報估計${compare}票價。這不是單注回本機率，也不是投注比例建議。`;
   }
   // 每晚排程記錄的期望值走勢（ai.json）
   const log=aiData[cur]&&Array.isArray(aiData[cur].evLog)?aiData[cur].evLog.filter(x=>x&&Number.isFinite(Number(x.ret))).slice(-12):[];
@@ -2728,14 +2717,14 @@ const RESEARCH=[
   {who:'黃文璋〈瘋狂大樂透〉',what:'中研院數學所科普文章（非正式論文）',games:'大樂透',method:'組合與機率分析',finding:'13,983,816 種組合；連續槓龜與投注覆蓋率的關係',url:'https://www.math.sinica.edu.tw/media/pdf/d291/29105.pdf'},
   {who:'Joe（1993）',what:'Statistics & Probability Letters',games:'國外樂透',method:'號碼組合的均勻性檢定',finding:'提出檢驗樂透號碼是否均勻的方法（台灣論文常引用）',url:'',ours:'本頁的卡方均勻性檢定'},
   {who:'吳信宏（2005）',what:'高雄大學統計所碩士論文：樂透開獎號碼與簽注隨機性檢定',games:'台灣樂透',method:'隨機性檢定',finding:'檢驗開獎號碼與玩家簽注是否隨機（鍾 2008 引用）',url:'https://etd.lib.nthu.edu.tw/detail/d3bd5464e6a67cedabc9d49278094385'},
-  {who:'黃吉南（2003）',what:'台北大學統計系：樂透銷售量與獎金期望值預測',games:'台灣樂透',method:'銷售量與期望值預測',finding:'用銷售量預測獎金與期望值（鍾 2008 引用）',url:'https://etd.lib.nthu.edu.tw/detail/d3bd5464e6a67cedabc9d49278094385',ours:'「這期值不值得買」的期望值估計'},
+  {who:'黃吉南（2003）',what:'台北大學統計系：樂透銷售量與獎金期望值預測',games:'台灣樂透',method:'銷售量與期望值預測',finding:'用銷售量預測獎金與期望值（鍾 2008 引用）',url:'https://etd.lib.nthu.edu.tw/detail/d3bd5464e6a67cedabc9d49278094385',ours:'「每注平均回報估計」'},
   {who:'Cook & Clotfelter（1993）',what:'American Economic Review〈The Peculiar Scale Economies of Lotto〉',games:'美國樂透',method:'經濟學分析',finding:'提出「有意識選號」（conscious selection）：玩家選號不是均勻的',url:''},
   {who:'Farrell、Hartley、Lanot、Walker（2000）',what:'Journal of Business & Economic Statistics〈The Demand for Lotto: The Role of Conscious Selection〉',games:'英國樂透',method:'用每期銷售與中獎資料推估選號偏好',finding:'玩家偏好特定號碼，會影響頭獎平分',url:'',ours:'「熱門號碼推算」用中獎人數反推大家愛選的號碼'},
   {who:'Stern & Cover（1989）',what:'Journal of the American Statistical Association〈Maximum Entropy and the Lottery〉',games:'加州樂透',method:'最大熵選號模型：每個號碼一個被選權重，用各獎項中獎人數反推',finding:'玩家選號明顯不平均，可以估出每個號碼被選的程度',ours:'熱門度推算（分析工具的「玩家選號熱門度模型」）：用全部期數、全部獎項的中獎人數擬合，比舊的單一獎項迴歸更準'},
   {who:'Haigh（1997）',what:'Journal of the Royal Statistical Society A〈The Statistics of the National Lottery〉',games:'英國樂透',method:'隨機性檢定＋玩家選號模型',finding:'開獎號碼符合隨機；玩家選號不隨機，但各種選號模型都還有缺陷',url:'https://doi.org/10.1111/1467-985X.00056',ours:'學界研究與檢定、熱門度推算'},
   {who:'Cox、Daniell、Nicole（1998）',what:'Journal of the Royal Statistical Society D，47 卷（1998）〈Using maximum entropy to double one’s expected winnings in the UK National Lottery〉',games:'英國樂透',method:'最大熵估計每個號碼的被選頻率',finding:'只用中獎人數與銷售額估出每組號碼的熱門程度；玩家偏好選號單中間的號碼；挑少人選的組合，期望獎金約可加倍（中獎機率不變，只是少跟人平分）',url:'https://www.econbiz.de/Record/using-maximum-entropy-to-double-one-s-expected-winnings-in-the-uk-national-lottery-cox/10007348112',ours:'「挑少人選的號碼」、期望值的熱門倍數'},
   {who:'Baker & McHale（2009）',what:'Journal of the Royal Statistical Society A',games:'英國樂透',method:'中獎人數的統計模型',finding:'有意識選號讓各期中獎人數變異很大、各獎項人數高度相關，所以中獎人數可以反推選號偏好',url:'https://ideas.repec.org/a/bla/jorssa/v172y2009i4p813-834.html',ours:'「熱門號碼推算」的方法依據'},
-  {who:'Thaler & Ziemba（1988）',what:'Journal of Economic Perspectives〈Anomalies: Parimutuel Betting Markets: Racetracks and Lotteries〉',games:'6/49 樂透與彩池賽局',method:'Parimutuel 彩池套利與凱利動態配置',finding:'彩券平常是負期望值，但因為玩家集中選生日號與規則圖形，避開熱門號並在頭獎／貳獎累積溢價時出手，條件期望回報可大幅提高',url:'https://doi.org/10.1257/jep.2.2.161',ours:'「凱利動態決策面板」、「衝刺二三獎」與貳參肆獎冷門溢價'},
+  {who:'Thaler & Ziemba（1988）',what:'Journal of Economic Perspectives〈Anomalies: Parimutuel Betting Markets: Racetracks and Lotteries〉',games:'6/49 樂透與彩池賽局',method:'彩池分配與市場行為研究',finding:'討論彩池市場中的期望回報與玩家行為；不能由平均回報直接推得單注獲利或投注比例。',url:'https://doi.org/10.1257/jep.2.2.161',ours:'每注平均回報估計（非投注建議）'},
   {who:'Schönheim（1964）& La Jolla Covering Repository',what:'Pacific Journal of Mathematics〈On Coverings〉與組合覆蓋設計表',games:'6/49、5/39 等樂透包牌',method:'(v, k, t, m) 覆蓋設計與 Steiner 系統',finding:'證明全包存在大量重疊浪費，可用正交覆蓋矩陣以最少注數保證「中 m 保 t」',url:'https://ljcr.dmgordon.org/cover/table.html',ours:'「包牌縮水（中m保t）」、「公用膽碼貳獎攔截網」與 5 膽 44 拖／4 膽 35 拖'},
   {who:'以色列樂透手選號碼研究',what:'Judgment and Decision Making 期刊',games:'以色列樂透',method:'分析玩家手選號碼',finding:'手選號碼有明顯模式（生日、圖形、連號等）',url:'https://www.cambridge.org/core/product/F7167C1DD46E4876DAFCDDD6CE8F238C/core-reader',ours:'「避開熱門選法」與「挑少人選的號碼」'}
 ];
